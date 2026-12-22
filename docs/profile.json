@@ -1,0 +1,33 @@
+{
+  "browser": "159.0.4402.72",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "dashboardScripts": [
+    "index-Dg_OwNVa.js",
+    "rolldown-runtime-Dl_DZoUm.js",
+    "add-dom-event-GD6RUsws.js",
+    "root-Ddyx866m.js",
+    "supabase-T92YX8k7.js",
+    "early-press-2mgpBxh8.js",
+    "VenomButton-Cdm0K2Lt.js",
+    "Dashboard-DhZ8Qz7D.js",
+    "Checklist-DpkZBBQf.js"
+  ],
+  "pointer": {
+    "fps": 144,
+    "p95ms": 7.2,
+    "frames": 376
+  },
+  "scroll": {
+    "fps": 144,
+    "p95ms": 7.1,
+    "frames": 462
+  },
+  "idleFrames": [
+    0,
+    0,
+    0
+  ]
+}
