@@ -13,7 +13,7 @@ import { AppRoutes, Status } from "./components/Routes";
 import { Shell, brand } from "./components/Shell";
 import { captureInvite, clearInvite } from "./lib/invites";
 import { Account, Members } from "./features/Account";
-import { cache, configured, db, spaces, roster } from "./lib/api";
+import { auth, cache, spaces, roster } from "./lib/api";
 import "./style.css";
 const Dashboard = lazy(() =>
   import("./features/Dashboard").then((module) => ({
@@ -64,6 +64,7 @@ function Household({ uid }: { uid: string }) {
   return (
     <Shell
       names={people.map((p) => p.name)}
+      avatars={people.map((p) => p.avatar)}
       owner={me.role === "owner"}
       key={s}
       name={space.name}
@@ -88,6 +89,7 @@ function Household({ uid }: { uid: string }) {
       ) : (
         <Suspense fallback={<Status />}>
           <Dashboard
+            key={s}
             uid={uid}
             s={s}
             people={people}
@@ -107,7 +109,7 @@ function App() {
   const [uid, set] = useState<string | null>();
   useEffect(() => {
     let previous: string | undefined;
-    const { data } = db.auth.onAuthStateChange((_, session) => {
+    const { data } = auth.onAuthStateChange((_, session) => {
       const next = session?.user.id;
       if (previous !== next) {
         if (previous) clearInvite(previous);
@@ -118,13 +120,6 @@ function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  if (!configured && pathname !== "/")
-    return (
-      <Status
-        error="Set the Supabase URL and publishable key in .env.local and restart Vite."
-        retry={() => location.reload()}
-      />
-    );
   if (uid === undefined) return <Status />;
   return (
     <AppRoutes

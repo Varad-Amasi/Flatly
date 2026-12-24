@@ -17,6 +17,8 @@ for (const width of [360, 768, 1440])
     ).toBe(true);
     await p.screenshot({ path: "test-results/layout-" + width + ".png" });
     await p.keyboard.press("Tab");
+    await expect(p.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+    await p.keyboard.press("Tab");
     await expect(
       p.locator(width >= 1024 ? "aside .logo" : "nav a").first(),
     ).toBeFocused();

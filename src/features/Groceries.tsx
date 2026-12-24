@@ -1,5 +1,6 @@
+import { GuideAnchor, useFirstTaskGuide } from "./FirstTaskGuide";
 import { useState } from "react";
-import { ShoppingCart } from "lucide-react";
+import { ShoppingBag, ShoppingCart } from "lucide-react";
 import { Dialog } from "../components/Shell";
 import { Form, field } from "../components/Form";
 import {
@@ -9,9 +10,28 @@ import {
   checkVersion,
   MemberSelect,
 } from "../components/Checklist";
-import { db, result, who, type Row } from "../lib/api";
+import { result, who, type Row } from "../lib/api";
+import { insertGrocery, updateGrocery } from "../lib/localDb";
 import type { Context } from "../lib/house";
+
 type Item = Row<"grocery_items">;
+
+function itemEmoji(name: string) {
+  const n = name.toLowerCase();
+  if (/milk|curd|yogurt|paneer|butter|cheese/.test(n)) return "🥛";
+  if (/egg/.test(n)) return "🥚";
+  if (/bread|bun|pav|roti|toast/.test(n)) return "🍞";
+  if (/coffee|chai|tea/.test(n)) return "☕";
+  if (/maggi|noodle|pasta|ramen/.test(n)) return "🍜";
+  if (/apple|banana|fruit|mango|orange/.test(n)) return "🍎";
+  if (/onion|potato|tomato|veg|spinach|coriander|garlic/.test(n)) return "🥬";
+  if (/water|juice|soda|drink/.test(n)) return "💧";
+  if (/soap|detergent|sponge|tissue|paper/.test(n)) return "🧴";
+  if (/rice|dal|flour|atta|sugar|salt|oil/.test(n)) return "🌾";
+  if (/chip|snack|biscuit|cookie|chocolate/.test(n)) return "🍪";
+  return "";
+}
+
 export function matching(
   items: Pick<Item, "id" | "name" | "done">[],
   name: string,
@@ -24,6 +44,7 @@ export function matching(
       x.name.trim().toLowerCase() === name.trim().toLowerCase(),
   );
 }
+
 export function Groceries({
   ctx,
   items,
@@ -33,25 +54,20 @@ export function Groceries({
   items: Item[];
   home: boolean;
 }) {
+  const guide = useFirstTaskGuide("groceries");
   const { editing, show, report, reload, notice } = useChecklist(items);
   const [key, reset] = useState(0);
+  const [draftName, setDraftName] = useState("");
   const open = items.filter((i) => !i.done);
   const history = items
     .filter((i) => i.done)
     .sort((a, b) => b.purchased_at!.localeCompare(a.purchased_at!));
+
   async function update(i: Item, patch: Partial<Item>) {
-    const saved = await result(
-      db
-        .from("grocery_items")
-        .update(patch)
-        .eq("space_id", ctx.s)
-        .eq("id", i.id)
-        .eq("version", i.version)
-        .select()
-        .maybeSingle(),
-    );
+    const saved = await result(updateGrocery(ctx.s, i.id, i.version, patch));
     await checkVersion(ctx, saved, i);
   }
+
   function render(i: Item) {
     return (
       <Check
@@ -59,6 +75,7 @@ export function Groceries({
         report={report}
         ctx={ctx}
         title={i.name}
+        icon={itemEmoji(i.name) || undefined}
         assignee={i.assignee}
         done={i.done}
         details={
@@ -77,6 +94,7 @@ export function Groceries({
       />
     );
   }
+
   function entry(item?: Item | null) {
     return (
       <Form
@@ -98,33 +116,58 @@ export function Groceries({
           else
             await checkVersion(
               ctx,
-              await result(
-                db
-                  .from("grocery_items")
-                  .insert({ ...patch, space_id: ctx.s })
-                  .select()
-                  .single(),
-              ),
+              await result(insertGrocery({ ...patch, space_id: ctx.s })),
             );
-          if (item === undefined) reset(key + 1);
-          else show(undefined);
+          if (item === undefined) {
+            guide?.complete();
+            setDraftName("");
+            reset(key + 1);
+          } else show(undefined);
         }}
       >
-        <label>
-          Item name
-          <input name="name" required defaultValue={item?.name} />
-        </label>
+        <GuideAnchor task="groceries" phases={item === undefined ? ["start", "edit", "saved"] : []} inline>
+          {(description) => (
+            <label>
+              Item name
+              <input
+                name="name"
+                required
+                placeholder="Milk, eggs, Maggi…"
+                aria-describedby={description}
+                defaultValue={item?.name}
+                value={item ? undefined : draftName}
+                onChange={item ? undefined : (event) => setDraftName(event.target.value)}
+                onFocus={item === undefined && guide?.phase === "start" ? guide.advance : undefined}
+              />
+            </label>
+          )}
+        </GuideAnchor>
         <label>
           Quantity (optional)
-          <input name="quantity" defaultValue={item?.quantity || ""} />
+          <input
+            name="quantity"
+            placeholder="1 L, 12 pcs…"
+            defaultValue={item?.quantity || ""}
+          />
         </label>
         <MemberSelect ctx={ctx} initial={item?.assignee || null} />
       </Form>
     );
   }
+
   return (
     <>
-      {!home && <h1>Groceries</h1>}
+      {!home && (
+        <div className="page-head">
+          <div>
+            <h1>Groceries</h1>
+            <p className="page-head-sub">
+              One shared list so nobody buys milk twice.
+            </p>
+          </div>
+          <img className="page-illustration" src="/illustrations/groceries.webp" alt="" width={120} height={80} />
+        </div>
+      )}
       <article>
         {home ? (
           <CardTitle
@@ -133,19 +176,69 @@ export function Groceries({
             to={"/s/" + ctx.s + "/groceries"}
             label="Add grocery"
             add={() => show(null)}
+            badge={
+              open.length ? (
+                <span className="count-pill">{open.length} left</span>
+              ) : (
+                <span className="count-pill sage">Stocked</span>
+              )
+            }
           />
         ) : (
           <>
+            <div className="category-chips" aria-label="Quick picks">
+              {[
+                ["🥛", "Milk"],
+                ["🥚", "Eggs"],
+                ["🍞", "Bread"],
+                ["🍜", "Maggi"],
+                ["🥬", "Veggies"],
+                ["☕", "Chai"],
+                ["🍪", "Snacks"],
+              ].map(([emoji, label]) => (
+                <button
+                  type="button"
+                  key={label}
+                  className="cat-chip"
+                  onClick={() => {
+                    setDraftName(label);
+                    if (guide?.phase === "start") guide.advance();
+                  }}
+                >
+                  <span className="cat-circle" aria-hidden>
+                    {emoji}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
             <div className="quick">{entry()}</div>
-            <h2>To buy</h2>
+            <div className="section-heading">
+              <span className="section-dot today" aria-hidden />
+              <h2>To buy</h2>
+              <span className="count-pill">{open.length}</span>
+            </div>
           </>
         )}
         {notice}
-        {open.length ? open.map(render) : <p>Nothing to buy</p>}
+        {open.length ? (
+          open.map(render)
+        ) : (
+          <div className="empty-state">
+            <span className="empty-icon" aria-hidden>
+              <ShoppingBag />
+            </span>
+            <span>Nothing to buy</span>
+          </div>
+        )}
       </article>
       {!home && (
         <article className="mt-6">
-          <h2>Purchase history</h2>
+          <div className="section-heading">
+            <span className="section-dot completed" aria-hidden />
+            <h2>Purchase history</h2>
+            <span className="count-pill sage">{history.length}</span>
+          </div>
           {history.length ? history.map(render) : <p>No purchases yet</p>}
         </article>
       )}

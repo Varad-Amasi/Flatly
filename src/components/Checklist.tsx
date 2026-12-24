@@ -1,35 +1,47 @@
+import { RosterAvatar } from "./MemberAvatar";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { cache, refresh, who, type Row } from "../lib/api";
 import type { Context } from "../lib/house";
+
 export function CardTitle({
   icon,
   title,
   to,
   label,
   add,
+  tone,
+  badge,
 }: {
   icon: ReactNode;
   title: string;
   to: string;
   label: string;
   add: () => void;
+  tone?: "sage" | "amber";
+  badge?: ReactNode;
 }) {
   return (
-    <div className="row">
+    <div className="card-head">
       <h2>
         <Link to={to}>
-          {icon}
+          <span className={"icon-badge" + (tone ? " " + tone : "")} aria-hidden>
+            {icon}
+          </span>
           {title}
         </Link>
       </h2>
-      <button aria-label={label} onClick={add}>
-        <Plus />
-      </button>
+      <div className="flex items-center gap-2">
+        {badge}
+        <button className="icon-add" aria-label={label} onClick={add}>
+          <Plus />
+        </button>
+      </div>
     </div>
   );
 }
+
 export function MemberSelect({
   ctx,
   initial,
@@ -58,6 +70,7 @@ export function MemberSelect({
     </label>
   );
 }
+
 export async function checkVersion(
   ctx: Context,
   updated: unknown,
@@ -107,6 +120,7 @@ export async function checkVersion(
     message + " The list has refreshed. Review it before trying again.",
   );
 }
+
 // Keep conflict feedback alive when a refresh removes the affected row.
 export function useChecklist<T extends { id: string; version: number }>(
   items: T[],
@@ -115,7 +129,7 @@ export function useChecklist<T extends { id: string; version: number }>(
   const [message, report] = useState("");
   const current = editing && items.find((item) => item.id === editing.id);
   const reload = current && current.version !== editing?.version && (
-    <div className="row">
+    <div className="row alert-banner">
       <small>
         This item changed. Loading the latest version will replace your draft.
       </small>
@@ -123,19 +137,21 @@ export function useChecklist<T extends { id: string; version: number }>(
     </div>
   );
   const notice = message && (
-    <div role="alert" className="row">
+    <div role="alert" className="row alert-banner">
       {message}
       <button onClick={() => report("")}>Dismiss</button>
     </div>
   );
   return { editing, show, report, reload, notice };
 }
+
 export function Check({
   ctx,
   title,
   assignee,
   done,
   details,
+  icon,
   toggle,
   report,
   edit,
@@ -145,6 +161,7 @@ export function Check({
   assignee: string | null;
   done: boolean;
   details?: ReactNode;
+  icon?: string;
   toggle: () => Promise<void>;
   report?: (message: string) => void;
   edit?: () => void;
@@ -152,8 +169,9 @@ export function Check({
   const [pending, set] = useState<boolean>();
 
   const name = who(ctx?.people || [], assignee);
+
   return (
-    <div className="row flex-wrap">
+    <div className="row flex-wrap check-row">
       <label className="flex-1">
         <input
           type="checkbox"
@@ -172,20 +190,32 @@ export function Check({
           }}
         />
         <span>
-          <span className={done ? "line-through" : ""}>{title}</span>
+          <span
+            className={done ? "line-through opacity-60" : ""}
+            style={{ fontWeight: done ? 450 : 520 }}
+          >
+            {icon && (
+              <span className="item-emoji" aria-hidden>
+                {icon}
+              </span>
+            )}
+            {title}
+          </span>
           {details && <small>{details}</small>}
         </span>
       </label>
       {assignee && (
         <span className="person">
-          <span className="avatar" aria-hidden>
-            {name[0]}
-          </span>
+          <RosterAvatar people={ctx?.people ?? []} id={assignee} />
           {name}
         </span>
       )}
       {edit && (
-        <button onClick={edit} aria-label={"Edit " + title}>
+        <button
+          className="ghost-pill"
+          onClick={edit}
+          aria-label={"Edit " + title}
+        >
           Edit
         </button>
       )}

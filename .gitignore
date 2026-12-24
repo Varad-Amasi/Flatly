@@ -1,9 +1,16 @@
 node_modules
 dist
 .env*
-!.env.example
 test-results
 playwright-report
-supabase/.temp
-supabase/.branches
 .local*
+data/flatly.json
+
+# Local tooling and OS files
+.DS_Store
+.agents/
+.claude/
+.hallmark/
+.unslop-anything/
+skills-lock.json
+plans/

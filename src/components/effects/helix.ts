@@ -11,9 +11,11 @@ import {
 } from "three";
 export function mount(
   root: HTMLElement,
+  stage: HTMLElement,
   host: HTMLElement,
   urls: string[],
   set: (i: number) => void,
+  ready: () => void,
   fallback: () => void,
 ) {
   const canvas = document.createElement("canvas");
@@ -27,7 +29,8 @@ export function mount(
   camera.position.z = 8;
   let frame = 0,
     active = false,
-    disposed = false;
+    disposed = false,
+    loaded = 0;
   function schedule() {
     if (active && !disposed && !frame) frame = requestAnimationFrame(draw);
   }
@@ -37,9 +40,9 @@ export function mount(
       url,
       (t) => {
         const ratio = t.image.width / t.image.height / (4.3 / 2.8);
-        if (ratio > 1) t.repeat.x = 1 / ratio;
-        else t.repeat.y = ratio;
-        t.offset.set((1 - t.repeat.x) / 2, (1 - t.repeat.y) / 2);
+        if (disposed) return;
+        mesh.scale.set(Math.min(1, ratio), Math.min(1, 1 / ratio), 1);
+        if (++loaded === urls.length) ready();
         schedule();
       },
       undefined,
@@ -58,11 +61,12 @@ export function mount(
   });
   function draw() {
     frame = 0;
-    const r = root.getBoundingClientRect(),
-      index = Math.max(
-        0,
-        Math.min(5, (-r.top / Math.max(1, r.height - innerHeight)) * 5),
-      );
+    const track = root.getBoundingClientRect();
+    const inset = parseFloat(getComputedStyle(stage).top) || 0;
+    const distance = Math.max(1, track.height - stage.offsetHeight);
+    const lastIndex = urls.length - 1;
+    const progress = (inset - track.top) / distance;
+    const index = Math.min(1, Math.max(0, progress)) * lastIndex;
     set(Math.round(index));
     meshes.forEach((m, i) => {
       const delta = i - index,
@@ -81,7 +85,7 @@ export function mount(
       h = host.clientHeight;
     if (!w || !h) return;
     camera.aspect = w / h;
-    camera.position.z = 2.65 + Math.max(5.35, 6.9 / camera.aspect);
+    camera.position.z = 2.65 + Math.max(4.45, 6.9 / camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     schedule();
