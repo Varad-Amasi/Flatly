@@ -135,3 +135,22 @@ test("desktop gallery scrolls through six scenes and releases the page", async (
   const image = stage.locator("img");
   await expect(image).toBeInViewport({ ratio: 0.99 });
 });
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 1440, height: 900 }]) {
+  test(`bottom steps, CTA, and footer fit cleanly at ${viewport.width} × ${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const final = page.locator(".final");
+    const footer = page.locator(".landing-footer");
+    await footer.scrollIntoViewIfNeeded();
+    await expect(final).toBeVisible();
+    await expect(footer).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    const finalBox = await final.boundingBox();
+    expect(finalBox!.height).toBeLessThanOrEqual(340);
+    const burst = page.locator(".final .burst");
+    const burstBox = await burst.boundingBox();
+    expect(burstBox!.width).toBeLessThanOrEqual(260);
+  });
+}

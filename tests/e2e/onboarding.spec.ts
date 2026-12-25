@@ -50,7 +50,7 @@ test("mobile onboarding saves shared avatars and guides the chosen real task", a
     await expect(add).toBeFocused();
     await expect(owner.getByRole("heading", { name: "Add a shared bill" })).toBeVisible();
     await add.click();
-    await expect(owner.getByText(/review the split before saving/)).toBeVisible();
+    await expect(owner.getByText(/review the split, then click Save expense/)).toBeVisible();
     await owner.getByLabel("Description").fill("Wi-Fi");
     await owner.getByLabel("Amount").fill("500");
     await owner.setViewportSize({ width: 360, height: 400 });
@@ -121,7 +121,131 @@ test("mobile onboarding saves shared avatars and guides the chosen real task", a
     await member.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(member).toHaveURL(flat);
     await expect(member.getByRole("button", { name: "Skip guide" })).toHaveCount(0);
+    await expect(member.getByText("Replay guide", { exact: true })).toBeVisible();
+
+    // Replay guide -> Quick tour launches the dimmed 4-step Home spotlight tour.
+    await member.getByText("Replay guide", { exact: true }).click();
+    await member.locator(".replay-guide").getByRole("link", { name: "Quick tour" }).click();
+    await expect(member.locator(".tour-scrim")).toBeVisible();
+    await expect(member.getByText("Step 1 of 4")).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Log your first bill" })).toBeVisible();
+    await member.getByRole("button", { name: "Next" }).click();
+    await expect(member.getByText("Step 2 of 4")).toBeVisible();
+    await expect(member.getByRole("heading", { name: "Track flat chores" })).toBeVisible();
+    await member.getByRole("button", { name: "Back" }).click();
+    await expect(member.getByText("Step 1 of 4")).toBeVisible();
+    await member.getByRole("button", { name: "Skip guide" }).click();
+    await expect(member.locator(".tour-overlay")).toHaveCount(0);
   } finally {
     await Promise.all([ownerContext.close(), memberContext.close(), outsiderContext.close()]);
+  }
+});
+
+test("first login auto-starts the dimmed 4-step home spotlight tour once per user", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: "reduce",
+  });
+  let database: unknown;
+  await context.route("**/__flatly_db", async (route) => {
+    if (route.request().method() === "PUT") {
+      database = route.request().postDataJSON();
+      await route.fulfill({ json: { ok: true } });
+    } else if (database) {
+      await route.fulfill({ json: database });
+    } else {
+      await route.fulfill({ body: "" });
+    }
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Fill demo login" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("link", { name: /Flat 302/ }).click();
+    await expect(page).toHaveURL(/\/s\/[^/]+$/);
+    await expect(page.locator(".tour-scrim")).toBeVisible();
+    await expect(page.getByText("Step 1 of 4")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Log your first bill" })).toBeVisible();
+    await expect(page.getByText("Replay guide", { exact: true })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText("Step 2 of 4")).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText("Step 3 of 4")).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByText("Step 4 of 4")).toBeVisible();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.locator(".tour-overlay")).toHaveCount(0);
+    await expect(page.getByText("Replay guide", { exact: true })).toBeVisible();
+
+    // Signing out and back in should NOT auto-start the tour again for the same user.
+    await page.goto("/spaces");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Fill demo login" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/s\/[^/]+$/);
+    await expect(page.locator(".tour-overlay")).toHaveCount(0);
+    await expect(page.getByText("Replay guide", { exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("clicking highlighted features during the home tour advances seamlessly across modals and pages", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 1280, height: 800 },
+    reducedMotion: "reduce",
+  });
+  let database: unknown;
+  await context.route("**/__flatly_db", async (route) => {
+    if (route.request().method() === "PUT") {
+      database = route.request().postDataJSON();
+      await route.fulfill({ json: { ok: true } });
+    } else if (database) {
+      await route.fulfill({ json: database });
+    } else {
+      await route.fulfill({ body: "" });
+    }
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Fill demo login" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("link", { name: /Flat 302/ }).click();
+    await expect(page.getByText("Step 1 of 4")).toBeVisible();
+
+    // 1. Click Add expense -> opens real modal with inline continuation note; closing resumes at Step 2.
+    await page.getByRole("button", { name: "Add expense" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add expense" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Try adding a bill")).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByText("Step 2 of 4")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Track flat chores" })).toBeVisible();
+
+    // 2. Click Chores nav link -> opens Chores page and advances to Step 3 (Groceries).
+    await page.locator('.dock-rail nav a[href$="/chores"]').click();
+    await expect(page).toHaveURL(/\/chores$/);
+    await expect(page.getByText("Step 3 of 4")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Share one grocery list" })).toBeVisible();
+
+    // 3. Click Groceries nav link -> opens Groceries page and advances to Step 4 (Invite).
+    await page.locator('.dock-rail nav a[href$="/groceries"]').click();
+    await expect(page).toHaveURL(/\/groceries$/);
+    await expect(page.getByText("Step 4 of 4")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Invite your flatmates" })).toBeVisible();
+
+    // 4. Click Invite -> opens Members page and displays final summary card with Done.
+    await page.locator("header .invite").click();
+    await expect(page).toHaveURL(/\/members#invite$/);
+    await expect(page.getByRole("heading", { name: "You’re all set!" })).toBeVisible();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(page.locator(".tour-overlay")).toHaveCount(0);
+  } finally {
+    await context.close();
   }
 });

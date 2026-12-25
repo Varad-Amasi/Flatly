@@ -7,7 +7,7 @@ import {
   Plus,
   ReceiptText,
 } from "lucide-react";
-import { GuideAnchor } from "./FirstTaskGuide";
+import { GuideAnchor, useActiveTour } from "./FirstTaskGuide";
 import { Form, field } from "../components/Form";
 import { Dialog } from "../components/Shell";
 import { refresh, result, who } from "../lib/api";
@@ -19,6 +19,8 @@ import { ledger, type Context, type Ledger } from "../lib/house";
 type Props = Context & { close: () => void; onSaved?: () => void };
 
 export function Expense({ uid, s, people, today, close, onSaved = close }: Props) {
+  const activeTour = useActiveTour();
+  const homePaused = activeTour?.tour === "home" && activeTour.paused;
   const [amount, set] = useState("");
   const [mode, split] = useState("equal");
   const [ids, select] = useState(() => people.map((m) => m.user_id));
@@ -57,7 +59,7 @@ export function Expense({ uid, s, people, today, close, onSaved = close }: Props
           onSaved();
         }}
       >
-        <GuideAnchor task="expenses" phases={["edit"]} inline>
+        <GuideAnchor task="expenses" phases={["edit"]} inline inDialog>
           {(description) => (
             <label>
               Description
@@ -66,6 +68,18 @@ export function Expense({ uid, s, people, today, close, onSaved = close }: Props
             </label>
           )}
         </GuideAnchor>
+        {homePaused && (
+          <aside className="tour-card tour-card-inline" role="status">
+            <div className="tour-card-head">
+              <span className="tour-eyebrow">Step 1 of 4</span>
+            </div>
+            <h3>Try adding a bill</h3>
+            <p>
+              Enter a bill and click <strong>Save expense</strong>, or close
+              this window to continue to <strong>Chores</strong>.
+            </p>
+          </aside>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <label>
             Amount (₹)

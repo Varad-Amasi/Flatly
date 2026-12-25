@@ -249,7 +249,7 @@ export function Chores({
               show(undefined);
             }}
           >
-            <GuideAnchor task="chores" phases={editing === null ? ["edit"] : []} inline>
+            <GuideAnchor task="chores" phases={editing === null ? ["edit"] : []} inline inDialog>
               {(description) => (
                 <label>
                   Title

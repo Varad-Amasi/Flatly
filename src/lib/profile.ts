@@ -41,3 +41,29 @@ export function takeFirstTask(uid: string) {
     return undefined;
   }
 }
+
+const tourDoneKey = (uid: string) => "flatly:tour-done:" + uid;
+
+export function hasCompletedTour(uid: string) {
+  try {
+    return localStorage.getItem(tourDoneKey(uid)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markTourCompleted(uid: string) {
+  try {
+    localStorage.setItem(tourDoneKey(uid), "1");
+  } catch {
+    // Ignore storage errors when browser storage is unavailable.
+  }
+}
+
+export function clearTourCompleted(uid: string) {
+  try {
+    localStorage.removeItem(tourDoneKey(uid));
+  } catch {
+    // Ignore storage errors when browser storage is unavailable.
+  }
+}

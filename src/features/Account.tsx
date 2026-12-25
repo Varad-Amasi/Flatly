@@ -6,7 +6,14 @@ import { celebrate } from "../components/effects/DitherExplosion";
 import { Theme } from "../components/Theme";
 import { Logo } from "../components/Shell";
 import { MemberAvatar } from "../components/MemberAvatar";
-import { avatarPresets, firstTasks, presetAvatar, rememberFirstTask, takeFirstTask } from "../lib/profile";
+import {
+  avatarPresets,
+  firstTasks,
+  hasCompletedTour,
+  presetAvatar,
+  rememberFirstTask,
+  takeFirstTask,
+} from "../lib/profile";
 import { Status } from "../components/Routes";
 import { Form, field } from "../components/Form";
 import { auth, cache, result, spaces, type People } from "../lib/api";
@@ -88,7 +95,16 @@ export function Account({ uid }: { uid?: string }) {
     if (token) return <Navigate replace to="/join" />;
     if (!register && list.isLoading) return <Status />;
     const lastSpace = list.data?.find((space) => space.id === localStorage.getItem("space:" + uid));
-    return <Navigate replace to={!register && lastSpace ? "/s/" + lastSpace.id : "/spaces"} />;
+    if (!register && lastSpace) {
+      return (
+        <Navigate
+          replace
+          to={"/s/" + lastSpace.id}
+          state={hasCompletedTour(uid) ? undefined : { tutorial: "home" }}
+        />
+      );
+    }
+    return <Navigate replace to="/spaces" />;
   }
   if (uid && list.error && !join)
     return <Status error={list.error.message} retry={list.refetch} />;

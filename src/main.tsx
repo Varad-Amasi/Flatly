@@ -13,6 +13,7 @@ import { AppRoutes, Status } from "./components/Routes";
 import { Shell, brand } from "./components/Shell";
 import { captureInvite, clearInvite } from "./lib/invites";
 import { Account, Members } from "./features/Account";
+import { FirstTaskGuide } from "./features/FirstTaskGuide";
 import { auth, cache, spaces, roster } from "./lib/api";
 import "./style.css";
 const Dashboard = lazy(() =>
@@ -62,43 +63,45 @@ function Household({ uid }: { uid: string }) {
       />
     );
   return (
-    <Shell
-      names={people.map((p) => p.name)}
-      avatars={people.map((p) => p.avatar)}
-      owner={me.role === "owner"}
-      key={s}
-      name={space.name}
-      count={people.length}
-      base={"/s/" + s}
-    >
-      {(list.error || members.error) && (
-        <div role="alert" className="row">
-          Couldn’t refresh your space.
-          <button
-            onClick={() => {
-              list.refetch();
-              members.refetch();
-            }}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      {view === "members" ? (
-        <Members s={s} people={people} owner={me.role === "owner"} />
-      ) : (
-        <Suspense fallback={<Status />}>
-          <Dashboard
-            key={s}
-            uid={uid}
-            s={s}
-            people={people}
-            zone={space.timezone}
-            view={view}
-          />
-        </Suspense>
-      )}
-    </Shell>
+    <FirstTaskGuide key={s} uid={uid} view={view} base={"/s/" + s}>
+      <Shell
+        names={people.map((p) => p.name)}
+        avatars={people.map((p) => p.avatar)}
+        owner={me.role === "owner"}
+        key={s}
+        name={space.name}
+        count={people.length}
+        base={"/s/" + s}
+      >
+        {(list.error || members.error) && (
+          <div role="alert" className="row">
+            Couldn’t refresh your space.
+            <button
+              onClick={() => {
+                list.refetch();
+                members.refetch();
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {view === "members" ? (
+          <Members s={s} people={people} owner={me.role === "owner"} />
+        ) : (
+          <Suspense fallback={<Status />}>
+            <Dashboard
+              key={s}
+              uid={uid}
+              s={s}
+              people={people}
+              zone={space.timezone}
+              view={view}
+            />
+          </Suspense>
+        )}
+      </Shell>
+    </FirstTaskGuide>
   );
 }
 function App() {

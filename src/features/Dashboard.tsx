@@ -17,12 +17,16 @@ import { Expense, Expenses } from "./Expenses";
 import { Link } from "react-router-dom";
 import { Status } from "../components/Routes";
 import { Home } from "../components/Shell";
-import { FirstTaskGuide, ReplayGuide, useFirstTaskGuide } from "./FirstTaskGuide";
+import {
+  ReplayGuide,
+  useActiveTour,
+  useFirstTaskGuide,
+} from "./FirstTaskGuide";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function Dashboard(props: DashboardProps) {
-  return <FirstTaskGuide view={props.view}><DashboardView {...props} /></FirstTaskGuide>;
+  return <DashboardView {...props} />;
 }
 
 type DashboardProps = {
@@ -41,6 +45,7 @@ function DashboardView({
   view,
 }: DashboardProps) {
   const guide = useFirstTaskGuide("expenses");
+  const activeTour = useActiveTour();
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 30000);
@@ -79,11 +84,16 @@ function DashboardView({
     data.payments,
   );
   const add = () => {
+    if (activeTour?.tour === "home") activeTour.pauseForModal();
     guide?.advance();
     open("expense");
   };
   const close = () => {
-    guide?.restart();
+    if (activeTour?.tour === "home" && activeTour.paused) {
+      activeTour.resumeAfterModal();
+    } else {
+      guide?.restart();
+    }
     open("");
   };
   const hour = Number(
@@ -275,7 +285,9 @@ function DashboardView({
             choresTotal={allChores.length}
             pendingTodayCount={pendingTodayCount}
             groceriesOpen={openGroceries}
-            afterGreeting={<ReplayGuide base={"/s/" + s} />}
+            afterGreeting={
+              activeTour?.tour === "home" ? null : <ReplayGuide base={"/s/" + s} />
+            }
             abovePanels={splitStrip}
             belowPanels={spotlight}
             add={add}
@@ -331,7 +343,11 @@ function DashboardView({
         </>
       )}
       {modal === "expense" && <Expense {...ctx} close={close} onSaved={() => {
-        guide?.complete();
+        if (activeTour?.tour === "home" && activeTour.paused) {
+          activeTour.resumeAfterModal();
+        } else {
+          guide?.complete();
+        }
         open("");
       }} />}
     </div>
