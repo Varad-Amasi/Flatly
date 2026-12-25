@@ -1,7 +1,10 @@
+import { GuideAnchor, useFirstTaskGuide } from "./FirstTaskGuide";
 import { useState } from "react";
-import { ClipboardCheck } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Plus } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import type { Context } from "../lib/house";
-import { db, result, who, type Row } from "../lib/api";
+import { result, who, type Row } from "../lib/api";
+import { insertChore, updateChore } from "../lib/localDb";
 import { Dialog } from "../components/Shell";
 import { Form, field } from "../components/Form";
 import {
@@ -11,7 +14,9 @@ import {
   checkVersion,
   MemberSelect,
 } from "../components/Checklist";
+
 type Chore = Row<"chores">;
+
 export function group(c: Pick<Chore, "done" | "due_date">, today: string) {
   return c.done
     ? "Completed"
@@ -21,6 +26,7 @@ export function group(c: Pick<Chore, "done" | "due_date">, today: string) {
         ? "Today"
         : "Upcoming";
 }
+
 export function Chores({
   ctx,
   items,
@@ -30,24 +36,19 @@ export function Chores({
   items: Chore[];
   home: boolean;
 }) {
+  const guide = useFirstTaskGuide("chores");
   const [mine, set] = useState(false);
+  const reduced = useReducedMotion();
   const { editing, show, report, reload, notice } = useChecklist(items);
   const list = items
     .filter((c) => home || !mine || c.assignee === ctx.uid)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
+
   async function update(c: Chore, patch: Partial<Chore>) {
-    const row = await result(
-      db
-        .from("chores")
-        .update(patch)
-        .eq("space_id", ctx.s)
-        .eq("id", c.id)
-        .eq("version", c.version)
-        .select()
-        .maybeSingle(),
-    );
+    const row = await result(updateChore(ctx.s, c.id, c.version, patch));
     await checkVersion(ctx, row, c);
   }
+
   function render(c: Chore) {
     const late = group(c, ctx.today) === "Overdue";
     return (
@@ -77,7 +78,10 @@ export function Chores({
       />
     );
   }
+
   const pending = list.filter((c) => !c.done && c.due_date <= ctx.today);
+  const overdueCount = pending.filter((c) => c.due_date < ctx.today).length;
+
   return (
     <>
       {home ? (
@@ -88,43 +92,123 @@ export function Chores({
             to={"/s/" + ctx.s + "/chores"}
             label="Add chore"
             add={() => show(null)}
+            badge={
+              pending.length ? (
+                <span
+                  className={
+                    "count-pill " + (overdueCount ? "error" : "amber")
+                  }
+                >
+                  {pending.length} due
+                </span>
+              ) : (
+                <span className="count-pill sage">Clear</span>
+              )
+            }
           />
           {notice}
           {pending.length ? (
             pending.map(render)
           ) : (
-            <p>All caught up for today</p>
+            <div className="empty-state">
+              <span
+                className="empty-icon"
+                style={{
+                  background: "var(--mint-soft)",
+                  color: "var(--mint-ink)",
+                }}
+                aria-hidden
+              >
+                <CheckCircle2 />
+              </span>
+              <span>All caught up for today</span>
+            </div>
           )}
         </article>
       ) : (
         <>
-          <div className="row">
-            <h1>Chores</h1>
-            <button className="primary" onClick={() => show(null)}>
-              Add chore
-            </button>
+          <div className="page-head">
+            <div>
+              <h1>
+                <span className="two-tone-muted">Flat</span> chores
+              </h1>
+              <p className="page-head-sub">
+                Fair turns, calm reminders, zero nagging.
+              </p>
+            </div>
+            <img className="page-illustration" src="/illustrations/chores.webp" alt="" width={120} height={80} />
+            <GuideAnchor task="chores" phases={["start", "saved"]}>
+              {(description) => (
+                <button className="primary" aria-describedby={description} onClick={() => {
+                  guide?.advance();
+                  show(null);
+                }}>
+                  <Plus />
+                  Add chore
+                </button>
+              )}
+            </GuideAnchor>
           </div>
           <div className="stack">
             {notice}
-            <div className="flex gap-2">
-              {["Everyone", "Mine"].map((x, i) => (
-                <button
-                  key={x}
-                  className={mine === !!i ? "primary" : ""}
-                  aria-pressed={mine === !!i}
-                  onClick={() => set(!!i)}
-                >
-                  {x}
-                </button>
-              ))}
+            <div className="segmented" role="group" aria-label="Filter chores">
+              {["Everyone", "Mine"].map((x, i) => {
+                const active = mine === !!i;
+                return (
+                  <button
+                    key={x}
+                    aria-pressed={active}
+                    onClick={() => set(!!i)}
+                  >
+                    {active &&
+                      (reduced ? (
+                        <span className="seg-pill" aria-hidden />
+                      ) : (
+                        <motion.span
+                          layoutId="cove-chore-filter"
+                          className="seg-pill"
+                          transition={{
+                            type: "spring",
+                            stiffness: 420,
+                            damping: 32,
+                          }}
+                          aria-hidden
+                        />
+                      ))}
+                    {x}
+                  </button>
+                );
+              })}
             </div>
             {["Overdue", "Today", "Upcoming", "Completed"].map((title) => {
               const matching = list.filter(
                 (c) => group(c, ctx.today) === title,
               );
+              const dotClass =
+                title === "Overdue"
+                  ? "overdue"
+                  : title === "Today"
+                    ? "today"
+                    : title === "Completed"
+                      ? "completed"
+                      : "";
+              const pillClass =
+                title === "Overdue" && matching.length
+                  ? "error"
+                  : title === "Today" && matching.length
+                    ? "amber"
+                    : title === "Completed" && matching.length
+                      ? "sage"
+                      : "";
               return (
                 <article key={title}>
-                  <h2>{title}</h2>
+                  <div className="section-heading">
+                    <span className={"section-dot " + dotClass} aria-hidden />
+                    <h2>{title}</h2>
+                    <span className={"count-pill " + pillClass}>
+                      {matching.length}
+                    </span>
+                  </div>
                   {matching.length ? (
                     matching.map(render)
                   ) : (
@@ -139,7 +223,10 @@ export function Chores({
       {editing !== undefined && (
         <Dialog
           title={editing ? "Edit chore" : "Add chore"}
-          close={() => show(undefined)}
+          close={() => {
+            if (editing === null) guide?.restart();
+            show(undefined);
+          }}
         >
           {reload}
           <Form
@@ -156,21 +243,21 @@ export function Chores({
               else
                 await checkVersion(
                   ctx,
-                  await result(
-                    db
-                      .from("chores")
-                      .insert({ ...patch, space_id: ctx.s })
-                      .select()
-                      .single(),
-                  ),
+                  await result(insertChore({ ...patch, space_id: ctx.s })),
                 );
+              if (editing === null) guide?.complete();
               show(undefined);
             }}
           >
-            <label>
-              Title
-              <input name="title" defaultValue={editing?.title} required />
-            </label>
+            <GuideAnchor task="chores" phases={editing === null ? ["edit"] : []} inline inDialog>
+              {(description) => (
+                <label>
+                  Title
+                  <input name="title" defaultValue={editing?.title} required
+                    aria-describedby={description} placeholder="Clean kitchen, refill water…" />
+                </label>
+              )}
+            </GuideAnchor>
             <MemberSelect
               ctx={ctx}
               initial={editing?.assignee || ctx.uid}

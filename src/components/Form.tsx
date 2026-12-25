@@ -4,10 +4,12 @@ export function Form({
   submit,
   children,
   label,
+  variant = "primary",
 }: {
   submit: (f: FormData) => Promise<void>;
   children?: ReactNode;
   label: string;
+  variant?: "primary" | "secondary" | "danger";
 }) {
   const [message, error] = useState("");
   const [busy, set] = useState(false);
@@ -37,7 +39,7 @@ export function Form({
       {label === "Create your space" ? (
         <VenomButton label={busy ? "Working…" : label} disabled={busy} />
       ) : (
-        <button className="primary" disabled={busy}>
+        <button className={variant} disabled={busy}>
           {busy ? "Working…" : label}
         </button>
       )}

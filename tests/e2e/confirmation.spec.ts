@@ -8,9 +8,10 @@ test("confirm a new account via local Mailpit", async ({ page, request }) => {
   const invite = "b".repeat(64);
   await page.goto("/join#invite=" + invite);
   await page.getByText("Create account").click();
-  await page.getByLabel("Your name").fill("New student");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(crypto.randomUUID());
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByLabel("Display name").fill("New student");
   await page.getByRole("button", { name: "Register" }).click();
   await expect(page.getByText(/Check your email/)).toBeVisible();
   const api = "http://127.0.0.1:54324/api/v1";

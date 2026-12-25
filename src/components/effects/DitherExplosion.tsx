@@ -26,8 +26,10 @@ export function DitherExplosion({ small = false }: { small?: boolean }) {
       const k = Math.sin(t * Math.PI) ** 2;
       ctx!.clearRect(0, 0, 300, 300);
       const ink = getComputedStyle(el).color;
+      const accent =
+        getComputedStyle(el).getPropertyValue("--sky").trim() || "#2f5ef5";
       for (const d of dots) {
-        ctx!.fillStyle = d.blue ? "#465fff" : ink;
+        ctx!.fillStyle = d.blue ? accent : ink;
         ctx!.fillRect(d.x + d.dx * k, d.y + d.dy * k, 4, 4);
       }
       if (t < 1 && active) frame = requestAnimationFrame(render);
@@ -108,21 +110,35 @@ export function celebrate(kind: Kind) {
 }
 export function Confirmation() {
   const [kind, set] = useState<Kind>();
+  const [exiting, setExiting] = useState(false);
   useEffect(() => {
-    let timer = 0;
+    let holdTimer = 0;
+    let exitTimer = 0;
     const announce = (e: Event) => {
+      clearTimeout(holdTimer);
+      clearTimeout(exitTimer);
+      setExiting(false);
       set((e as CustomEvent<Kind>).detail);
-      clearTimeout(timer);
-      timer = window.setTimeout(() => set(undefined), 2700);
+      holdTimer = window.setTimeout(() => {
+        setExiting(true);
+        exitTimer = window.setTimeout(() => {
+          set(undefined);
+          setExiting(false);
+        }, 220);
+      }, 2700);
     };
     window.addEventListener("flatly-success", announce);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(holdTimer);
+      clearTimeout(exitTimer);
       window.removeEventListener("flatly-success", announce);
     };
   }, []);
   return kind ? (
-    <div className="confirmation" role="status">
+    <div
+      className={exiting ? "confirmation is-exiting" : "confirmation"}
+      role="status"
+    >
       <DitherExplosion small={kind === "settled"} />
       {kind === "settled"
         ? "All your debts are paid."

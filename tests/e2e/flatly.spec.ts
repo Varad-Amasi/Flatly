@@ -2,9 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 const password = "LocalTest_" + crypto.randomUUID();
 async function register(p: Page, name: string) {
   await p.goto("/register");
-  await p.getByLabel("Your name").fill(name);
   await p.getByLabel("Email").fill(crypto.randomUUID() + "@example.com");
   await p.getByLabel("Password").fill(password);
+  await p.getByRole("button", { name: "Continue", exact: true }).click();
+  await p.getByLabel("Display name").fill(name);
   await p.getByRole("button", { name: "Register" }).click();
   await expect(p.getByText("Your spaces")).toBeVisible({ timeout: 10000 });
 }
@@ -42,10 +43,11 @@ test("Flat 302 collaboration", async ({ browser }) => {
   const link = await a.getByLabel("Invite link").inputValue();
   await b.goto(link);
   await b.getByText("Create account").click();
-  await b.getByLabel("Your name").fill("Varad");
   const email = crypto.randomUUID() + "@example.com";
   await b.getByLabel("Email").fill(email);
   await b.getByLabel("Password").fill(password);
+  await add(b, "Continue");
+  await b.getByLabel("Display name").fill("Varad");
   await add(b, "Register");
   await add(b, "Join space");
   await expect(b.getByText("2 members")).toBeVisible();

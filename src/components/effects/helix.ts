@@ -11,9 +11,11 @@ import {
 } from "three";
 export function mount(
   root: HTMLElement,
+  stage: HTMLElement,
   host: HTMLElement,
   urls: string[],
   set: (i: number) => void,
+  ready: () => void,
   fallback: () => void,
 ) {
   const canvas = document.createElement("canvas");
@@ -27,19 +29,25 @@ export function mount(
   camera.position.z = 8;
   let frame = 0,
     active = false,
-    disposed = false;
+    disposed = false,
+    loaded = 0;
   function schedule() {
     if (active && !disposed && !frame) frame = requestAnimationFrame(draw);
   }
-  const plane = new PlaneGeometry(4.3, 2.8);
+  const cardW = 3.8;
+  const cardH = 2.48;
+  const radiusX = 3.55;
+  const radiusZ = 1.9;
+  const stepY = 0.96;
+  const plane = new PlaneGeometry(cardW, cardH);
   const meshes = urls.map((url) => {
     const texture = new TextureLoader().load(
       url,
       (t) => {
-        const ratio = t.image.width / t.image.height / (4.3 / 2.8);
-        if (ratio > 1) t.repeat.x = 1 / ratio;
-        else t.repeat.y = ratio;
-        t.offset.set((1 - t.repeat.x) / 2, (1 - t.repeat.y) / 2);
+        const ratio = t.image.width / t.image.height / (cardW / cardH);
+        if (disposed) return;
+        mesh.scale.set(Math.min(1, ratio), Math.min(1, 1 / ratio), 1);
+        if (++loaded === urls.length) ready();
         schedule();
       },
       undefined,
@@ -58,21 +66,27 @@ export function mount(
   });
   function draw() {
     frame = 0;
-    const r = root.getBoundingClientRect(),
-      index = Math.max(
-        0,
-        Math.min(5, (-r.top / Math.max(1, r.height - innerHeight)) * 5),
-      );
+    const track = root.getBoundingClientRect();
+    const inset = parseFloat(getComputedStyle(stage).top) || 0;
+    const distance = Math.max(1, track.height - stage.offsetHeight);
+    const lastIndex = urls.length - 1;
+    const progress = (inset - track.top) / distance;
+    const index = Math.min(1, Math.max(0, progress)) * lastIndex;
     set(Math.round(index));
     meshes.forEach((m, i) => {
-      const delta = i - index,
-        a = delta * 1.18;
-      m.position.set(Math.sin(a) * 4.45, -delta * 1.42, Math.cos(a) * 2.65);
-      m.rotation.y = -Math.sin(a) * 0.52;
-      m.material.opacity = 1;
-      m.material.color.setScalar(Math.max(0.14, 1 - Math.abs(delta) * 0.54));
-      m.renderOrder = 10 - Math.abs(delta);
-      m.visible = Math.abs(delta) < 2.6;
+      const delta = i - index;
+      const absDelta = Math.abs(delta);
+      const a = delta * 1.15;
+      m.position.set(
+        Math.sin(a) * radiusX,
+        -delta * stepY,
+        Math.cos(a) * radiusZ,
+      );
+      m.rotation.y = -Math.sin(a) * 0.48;
+      m.material.opacity = Math.max(0, 1 - Math.max(0, absDelta - 1.05) * 0.95);
+      m.material.color.setScalar(Math.max(0.28, 1 - absDelta * 0.42));
+      m.renderOrder = 10 - absDelta;
+      m.visible = absDelta < 2.25;
     });
     renderer.render(scene, camera);
   }
@@ -81,7 +95,12 @@ export function mount(
       h = host.clientHeight;
     if (!w || !h) return;
     camera.aspect = w / h;
-    camera.position.z = 2.65 + Math.max(5.35, 6.9 / camera.aspect);
+    const vFovRad = (camera.fov * Math.PI) / 180;
+    const tanHalfV = Math.tan(vFovRad / 2);
+    // Keep the focused card ~58% of stage height and flanking cards cleanly inside the frame.
+    const distForHeight = (cardH * 1.72) / (2 * tanHalfV);
+    const distForWidth = (cardW * 2.15) / (2 * tanHalfV * camera.aspect);
+    camera.position.z = radiusZ + Math.max(distForHeight, distForWidth);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     schedule();

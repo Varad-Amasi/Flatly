@@ -13,7 +13,8 @@ import { AppRoutes, Status } from "./components/Routes";
 import { Shell, brand } from "./components/Shell";
 import { captureInvite, clearInvite } from "./lib/invites";
 import { Account, Members } from "./features/Account";
-import { cache, configured, db, spaces, roster } from "./lib/api";
+import { FirstTaskGuide } from "./features/FirstTaskGuide";
+import { auth, cache, spaces, roster } from "./lib/api";
 import "./style.css";
 const Dashboard = lazy(() =>
   import("./features/Dashboard").then((module) => ({
@@ -62,41 +63,45 @@ function Household({ uid }: { uid: string }) {
       />
     );
   return (
-    <Shell
-      names={people.map((p) => p.name)}
-      owner={me.role === "owner"}
-      key={s}
-      name={space.name}
-      count={people.length}
-      base={"/s/" + s}
-    >
-      {(list.error || members.error) && (
-        <div role="alert" className="row">
-          Couldn’t refresh your space.
-          <button
-            onClick={() => {
-              list.refetch();
-              members.refetch();
-            }}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      {view === "members" ? (
-        <Members s={s} people={people} owner={me.role === "owner"} />
-      ) : (
-        <Suspense fallback={<Status />}>
-          <Dashboard
-            uid={uid}
-            s={s}
-            people={people}
-            zone={space.timezone}
-            view={view}
-          />
-        </Suspense>
-      )}
-    </Shell>
+    <FirstTaskGuide key={s} uid={uid} view={view} base={"/s/" + s}>
+      <Shell
+        names={people.map((p) => p.name)}
+        avatars={people.map((p) => p.avatar)}
+        owner={me.role === "owner"}
+        key={s}
+        name={space.name}
+        count={people.length}
+        base={"/s/" + s}
+      >
+        {(list.error || members.error) && (
+          <div role="alert" className="row">
+            Couldn’t refresh your space.
+            <button
+              onClick={() => {
+                list.refetch();
+                members.refetch();
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {view === "members" ? (
+          <Members s={s} people={people} owner={me.role === "owner"} />
+        ) : (
+          <Suspense fallback={<Status />}>
+            <Dashboard
+              key={s}
+              uid={uid}
+              s={s}
+              people={people}
+              zone={space.timezone}
+              view={view}
+            />
+          </Suspense>
+        )}
+      </Shell>
+    </FirstTaskGuide>
   );
 }
 function App() {
@@ -107,7 +112,7 @@ function App() {
   const [uid, set] = useState<string | null>();
   useEffect(() => {
     let previous: string | undefined;
-    const { data } = db.auth.onAuthStateChange((_, session) => {
+    const { data } = auth.onAuthStateChange((_, session) => {
       const next = session?.user.id;
       if (previous !== next) {
         if (previous) clearInvite(previous);
@@ -118,13 +123,6 @@ function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
-  if (!configured && pathname !== "/")
-    return (
-      <Status
-        error="Set the Supabase URL and publishable key in .env.local and restart Vite."
-        retry={() => location.reload()}
-      />
-    );
   if (uid === undefined) return <Status />;
   return (
     <AppRoutes
